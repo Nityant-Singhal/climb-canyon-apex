@@ -1,0 +1,24 @@
+{
+  "name": "climb-canyon-apex",
+  "author": "Nityant Singhal (https://github.com/Nityant-Singhal)",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "verify": "node tests/verify-build.mjs"
+  },
+  "dependencies": {
+    "planck": "^1.4.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-pwa": "^0.21.2",
+    "vitest": "^3.2.0"
+  }
+}
