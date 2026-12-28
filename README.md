@@ -5,6 +5,8 @@
 ![Vite PWA](https://img.shields.io/badge/PWA-Offline_Ready-22C55E?style=for-the-badge&logo=vite&logoColor=white)
 ![Creator](https://img.shields.io/badge/Built_by-Nityant_Singhal-DC2626?style=for-the-badge)
 
+**▶ [Play Live on GitHub Pages](https://nityant-singhal.github.io/climb-canyon-apex/)**
+
 > **A high-skill 2D rigid-body physics off-road climbing game engineered with TypeScript, `planck` (Box2D), HTML5 Canvas2D, procedural Web Audio, and a never-ending non-repeating 12-zone world engine — built for laptop & mobile offline PWA play.**
 
 ---
