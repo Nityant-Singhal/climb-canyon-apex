@@ -455,7 +455,7 @@ export class RunDirector {
       this.player,
       stats,
       this.activeParts,
-      autoOn ? { gas: true, brake: false, nitro: true, jumpChord: false, restartPressed: false, pausePressed: false, oPressedCount: 0, oCancelPressed: false } : inp,
+      autoOn ? { ...inp, gas: true, brake: false, nitroPressed: true } : inp,
       this.world.terrain.sampleSlopeRad(pPos.x),
       zone.gravity,
       zone.friction,
