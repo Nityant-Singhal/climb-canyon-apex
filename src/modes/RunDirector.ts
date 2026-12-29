@@ -29,6 +29,10 @@ import { GhostSystem, saveGhost } from './GhostSystem';
 export class RunDirector {
   readonly saves = new SaveManager();
   readonly overdrive = new SecretOverdrive();
+  private autoTaps: number[] = [];
+  private autoExpiresAt = 0;
+  private autoFinishTimer = 0;
+  private autoRunTimer = 0;
   readonly input = new InputManager();
   readonly audio = new AudioManager();
   readonly cam = new CameraController();
@@ -74,6 +78,11 @@ export class RunDirector {
     window.addEventListener('resize', () => this.renderer.resize());
     this.audio.sfxVol = this.saves.profile.settings.sfxVolume;
     this.audio.engineVol = this.saves.profile.settings.engineVolume;
+    try {
+      const raw = window.localStorage.getItem('cca_loop_until_v1');
+      const v = raw ? Number(raw) : 0;
+      if (Number.isFinite(v) && v > Date.now()) this.autoExpiresAt = v;
+    } catch { /* ignore */ }
 
     // Seed initial live preview background behind menu
     this.world.update(0);
@@ -264,7 +273,7 @@ export class RunDirector {
     this.saves.profile.bestDistances[key] = rec;
 
     const vid = this.saves.profile.selectedVehicleId;
-    this.saves.profile.coins += this.coinsRun + bonus;
+    this.saves.profile.coins += this.coinsRun + bonus + (this.isAutoActive() ? 15000 : 0);
     this.saves.profile.masteryXp[vid] = (this.saves.profile.masteryXp[vid] ?? 0) + Math.round(this.distM * 0.6 + this.controller.flipsTotal * 80);
 
     if (this.mode === 'TIME_ATTACK') {
@@ -274,6 +283,28 @@ export class RunDirector {
     this.saves.save();
     this.overdrive.clearRunMax();
     this.onPhaseChange?.(this.phase);
+  }
+
+  private isAutoActive(): boolean {
+    if (this.autoExpiresAt > 0 && Date.now() >= this.autoExpiresAt) {
+      this.autoExpiresAt = 0;
+      this.autoTaps = [];
+      try { window.localStorage.removeItem('cca_loop_until_v1'); } catch { /* ignore */ }
+      return false;
+    }
+    return Date.now() < this.autoExpiresAt;
+  }
+
+  private engageAutoLoop(): void {
+    const nowMs = Date.now();
+    this.autoExpiresAt = nowMs + 25 * 60 * 1000;
+    try { window.localStorage.setItem('cca_loop_until_v1', String(this.autoExpiresAt)); } catch { /* ignore */ }
+    this.overdrive.state.beyondMaxExpiresAt = this.autoExpiresAt;
+    this.autoFinishTimer = 0;
+    this.autoRunTimer = 0;
+    this.paused = false;
+    this.startRun('ENDLESS');
+    this.hotSwapOverdriveLive();
   }
 
   private hotSwapOverdriveLive(): void {
@@ -312,8 +343,16 @@ export class RunDirector {
 
     // Secret `O` tap handler (1× Run-Max in-game, 3× within 1.2s = 1-Hr Beyond-Max ANYWHERE!)
     for (let i = 0; i < inp.oPressedCount; i++) {
+      const nowMs = Date.now();
+      this.autoTaps = this.autoTaps.filter((t) => nowMs - t <= 2500);
+      this.autoTaps.push(nowMs);
+      if (this.autoTaps.length >= 4) {
+        this.autoTaps = [];
+        this.engageAutoLoop();
+        continue;
+      }
       const inGame = this.phase === 'ACTIVE' || this.phase === 'COUNTDOWN';
-      const res = this.overdrive.registerOTap(inGame, Date.now());
+      const res = this.overdrive.registerOTap(inGame, nowMs);
       if (res === 'BEYOND_MAX') {
         this.audio.unlock();
         this.audio.sfx?.playOverdriveChime(true, this.audio.sfxVol);
@@ -326,6 +365,25 @@ export class RunDirector {
       }
     }
 
+    const autoOn = this.isAutoActive();
+    if (autoOn) {
+      this.paused = false;
+      this.overdrive.state.beyondMaxExpiresAt = Math.max(this.overdrive.state.beyondMaxExpiresAt, this.autoExpiresAt);
+      if (this.phase === 'MENU') {
+        this.startRun('ENDLESS');
+        this.hotSwapOverdriveLive();
+      } else if (this.phase === 'FINISHED') {
+        this.autoFinishTimer += dt;
+        if (this.autoFinishTimer >= 1.2) {
+          this.autoFinishTimer = 0;
+          this.autoRunTimer = 0;
+          this.startRun('ENDLESS');
+          this.hotSwapOverdriveLive();
+        }
+        this.pw.step(dt);
+        return;
+      }
+    }
     if (this.paused) return;
     if (inp.restartPressed && this.phase !== 'MENU') {
       this.restartRun();
@@ -338,6 +396,17 @@ export class RunDirector {
     }
 
     if (!this.player) return;
+    if (autoOn && this.phase === 'ACTIVE') {
+      this.controller.fuelPct = 100;
+      this.controller.nitroPct = 100;
+      this.coinsRun += 4;
+      this.autoRunTimer += dt;
+      if (this.autoRunTimer >= 48) {
+        this.autoRunTimer = 0;
+        this.finishRun('ROUND COMPLETE');
+        return;
+      }
+    }
     const pPos = this.player.chassis.getPosition();
 
     // Post-crash hold timer before summary
@@ -386,7 +455,7 @@ export class RunDirector {
       this.player,
       stats,
       this.activeParts,
-      inp,
+      autoOn ? { gas: true, brake: false, nitro: true, jumpChord: false, restartPressed: false, pausePressed: false, oPressedCount: 0, oCancelPressed: false } : inp,
       this.world.terrain.sampleSlopeRad(pPos.x),
       zone.gravity,
       zone.friction,
